@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+dist/
+upload.env
+*.env
+!etc/upload.env.example

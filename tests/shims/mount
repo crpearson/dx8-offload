@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Test shim for mount(8): "device" is a stub file whose content is a directory standing in for the card.
+echo "mount $*" >> "${SHIM_LOG:?}"
+[[ "${SHIM_MOUNT_FAIL:-0}" == 1 ]] && { echo "mount: wrong fs type, bad option, bad superblock (simulated)" >&2; exit 32; }
+args=("$@"); n=${#args[@]}; dev=${args[$((n-2))]}; mp=${args[$((n-1))]}
+[[ -f "$dev" ]] || { echo "mount: $dev: special device does not exist" >&2; exit 32; }
+rmdir "$mp"; ln -s "$(cat "$dev")" "$mp"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Retry uploading archived DX8 logs until acknowledged
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,16 @@
+[Unit]
+Description=Upload archived DX8 logs to object storage (off until configured)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/dx8-offload/upload.env
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/dx8-upload
+# 75 = nothing lost, some uploads pending (network down etc.); retried by the timer
+SuccessExitStatus=75
+TimeoutStartSec=30min
+Nice=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes

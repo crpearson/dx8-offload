@@ -1,0 +1,9 @@
+#!/usr/bin/env python3
+import os, sys
+here = os.path.dirname(os.path.realpath(__file__))
+for cand in (os.path.join(here, "..", "lib"), "/usr/local/lib/dx8-offload"):
+    if os.path.isdir(os.path.join(cand, "dx8offload")):
+        sys.path.insert(0, cand)
+        break
+from dx8offload.tarball import main
+sys.exit(main())

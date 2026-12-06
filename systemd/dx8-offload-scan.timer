@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic fallback scan for the DX8 USB drive
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

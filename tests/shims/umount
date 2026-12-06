@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+echo "umount $*" >> "${SHIM_LOG:?}"
+mp="${@: -1}"; [[ -L "$mp" ]] && rm -f "$mp"; exit 0
