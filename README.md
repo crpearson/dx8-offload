@@ -1,1 +1,94 @@
-# dx8-offload
+# dx8-offload: copy iCharger DX8 charge logs off the charger over USB
+
+Status: **v0.1.0, built and tested on a simulated card only. Not yet run against a real DX8 or a Pi.**
+Nothing here is live until Clifford approves it and runs the bench test
+(`/workspace/dx8-log-offload/2026-12-05-pi-bench-test.md`).
+
+A Raspberry Pi 4 sits next to the chargers. When a DX8 is idle (USB PD Off, Communication On) it shows up as a
+USB drive. The Pi mounts it **read-only**, copies new `LiPo[Storage_NNN_CHx].txt` logs (and other `*.txt` logs) into a
+local archive, verifies them with sha256, unmounts, and optionally pushes them to object storage. No more microSD pulling.
+
+## What it guarantees
+
+| Rule | How |
+|---|---|
+| Never write to the card | `mount -o ro,noexec,nosuid,nodev,noatime`, `blockdev --setro` on the disk and partition first, mount checked read-only in `/proc/self/mountinfo` or abort. The program refuses a config that lacks those options or adds `rw`. No `fsck`, no delete, no rename, no `touch` anywhere on the card. udev tells udisks-style automounters to ignore the drive. |
+| Only complete logs | A log is installed only if its last byte is `\n`. If it still ends mid-line it is skipped and picked up again on a later plug/timer run once it has grown. |
+| Safe copy | read to a temp file in `<archive>/.staging/`, sha256 of what was read, re-hash the temp file, fsync, atomic `rename` into place. |
+| Drive vanishes | Read/mount errors abort the run (exit 75), temp files are deleted, mount is lazily unmounted (`umount -l`), files already completed are kept, the rest is retried on the next plug event or the 5-minute timer. |
+| Two chargers never merge | Each log's own header (`@Model:DX8; ...; SN:2604012839`) decides its folder: `/srv/dx8-logs/<SN>/<original file name>`. Same NNN on two chargers = two different folders. Logs with no readable SN go to `_unassigned/<usb serial>/`, never guessed. Same name but different content (not an extension) is kept in `<SN>/_conflicts/<sha12>/`, never overwritten. |
+| Name map | `[chargers] DX8-1 = <SN>` in the config (blank until the bench test shows the SNs). Creates `/srv/dx8-logs/by-name/DX8-1 -> ../<SN>` and tags uploads with the friendly name. |
+
+## Install (on the Pi, Raspberry Pi OS Lite Bookworm 64-bit)
+
+Needs only what Lite already has: python3 (3.11), util-linux, systemd, udev. No apt packages, no pip.
+
+```bash
+# from your computer
+scp dx8-offload-0.1.0.tar.gz pi@<pi-address>:
+# on the Pi
+sha256sum dx8-offload-0.1.0.tar.gz        # compare with the sha256 you were given
+tar xzf dx8-offload-0.1.0.tar.gz && cd dx8-offload-0.1.0 && sudo ./install.sh
+```
+
+`install.sh` is the one command: it installs to `/usr/local/{sbin,lib/dx8-offload}`, config to `/etc/dx8-offload/`,
+systemd units, generates the udev rule, enables the fallback scan timer, and warns about automounters/fstab entries
+that could touch the card. It is safe to re-run (it keeps an edited config). **It does not enable uploading.**
+
+### Bench-test follow-up (fills in the open values)
+
+1. Charger idle, PD Off / Communication On, data cable to the Pi:  `sudo dx8-offload discover`
+   prints `usb VID:PID serial=... fstype=... label=...`.
+2. Edit `/etc/dx8-offload/dx8-offload.conf`: `usb_vendor_id`, `usb_product_id` (optional, narrows the udev rule),
+   `fstype` (optional), `log_dir` if the folder differs, and `DX8-1` / `DX8-2` = the SNs (the `SN:` field on the first
+   line of any log, e.g. `head -1 /srv/dx8-logs/<SN>/*.txt`). Then `sudo dx8-offload regen-udev`.
+3. Plug and watch: `journalctl -u 'dx8-offload@*' -f` and `tail -f /var/log/dx8-offload/dx8-offload.log`.
+   Manual run: `sudo dx8-offload handle /dev/sda1`. `sudo dx8-offload status` shows the map and archive counts.
+
+Log lines look like: `2026-12-05 22:10:03 INFO  [sda1] NEW       2604012839/LiPo[Storage_112_CH1].txt 108123 bytes sha256=ab12cd34ef56a7b8`.
+Statuses: NEW, UPDATED (grew), UNCHANGED, PARTIAL (skipped, retry later), EMPTY, CONFLICT, UNASSIGNED.
+
+## Where the logs go (see docs/DESTINATION.md for the comparison and pricing)
+
+* **Source of truth and offline buffer:** `/srv/dx8-logs/<SN>/` on the Pi, original names, plus `MANIFEST.sha256` per serial.
+* **Recommended push target (optional, OFF by default): Cloudflare R2** (S3-compatible object storage), about $0/month
+  at a handful of logs a day. `dx8-upload` pushes whole files; the manifest object is written last as the acknowledgement;
+  retried every 10 minutes until acknowledged; idempotent (immutable content-addressed keys, `If-None-Match: *`).
+* **Pull side:** `tools/dx8-pull` (reference puller, runs where Lary's validation runs) rebuilds the exact files, checks each
+  one against its manifest (size, sha256, ends on a newline), and writes `<out>/<SN>/<original name>`. Its output feeds Lary's
+  mapping and validation; nothing is published from it directly.
+* **Manual fallback:** `sudo dx8-make-tarball` builds a dated tar.gz (`<SN>/<original names>`) of logs not yet packed, for
+  Lary's existing upload flow. Not used automatically.
+
+### Turning on the upload (after Clifford sets up the bucket; this program creates no accounts, buckets or tokens)
+
+```bash
+sudo install -m 600 -o root /etc/dx8-offload/upload.env.example /etc/dx8-offload/upload.env
+sudo nano /etc/dx8-offload/upload.env        # endpoint, bucket, scoped key; set DX8_UPLOAD_ENABLED=1
+sudo dx8-upload --check                      # authenticates and lists the bucket; uploads nothing
+sudo dx8-upload --dry-run                    # shows what would be sent
+sudo systemctl enable --now dx8-upload.timer
+```
+Off means off: without `upload.env` the service has a failed `ConditionPathExists`, with `DX8_UPLOAD_ENABLED=0` the
+program exits without a network call, the timer is never enabled by the installer, and a group/world-readable
+`upload.env` is refused. Secrets live only in that root-only file and are never in the repo or tarball.
+
+Object layout: `<prefix>/<SN>/<sha256>/<original name>` (+ `.manifest.json` with sn, charger, name, nnn, channel, bytes,
+lines, sha256, complete). A log that grew gets a new sha256 key; the puller takes the newest.
+
+Puller (anywhere with python3; read-only credentials, ideally a separate read-only token):
+```bash
+DX8_S3_ENDPOINT=... DX8_S3_BUCKET=... DX8_S3_ACCESS_KEY_ID=... DX8_S3_SECRET_ACCESS_KEY=... \
+  python3 tools/dx8-pull --out ./pulled          # or: --env /path/to/pull.env --sn 2604012839
+```
+Exit 3 if any object failed verification or conflicts exist; see `./pulled/PULL_REPORT.json`.
+
+## Uninstall
+
+`sudo ./uninstall.sh` removes programs, units and the udev rule and keeps config, logs and the archive.
+`--purge` also removes config/state/tool logs. `--purge-archive` also deletes the archive (asks you to type YES).
+The charger's card is never touched either way.
+
+## Tests
+
+`tests/run-tests.sh` (no root, hardware or network needed). See docs/TEST_REPORT.md for what it covers and what it cannot.

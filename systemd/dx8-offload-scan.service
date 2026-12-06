@@ -1,0 +1,13 @@
+[Unit]
+Description=Fallback scan for an idle iCharger DX8 USB drive (read-only)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/dx8-offload scan
+SuccessExitStatus=75
+TimeoutStartSec=20min
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
