@@ -5,13 +5,14 @@ import os
 import subprocess
 import sys
 
-from . import common, copier
+from . import __version__, common, copier
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="dx8-offload", description="Copy iCharger DX8 logs off the charger's USB drive (read-only).")
     ap.add_argument("-c", "--config", help="config file (default %s)" % common.DEFAULT_CONFIG)
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--version", action="version", version="dx8-offload %s" % __version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("handle", help="mount DEVICE read-only, copy new logs, unmount (used by the udev-triggered unit)")
     s.add_argument("device")

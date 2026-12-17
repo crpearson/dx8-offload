@@ -1,6 +1,6 @@
 # dx8-offload: copy iCharger DX8 charge logs off the charger over USB
 
-Status: **v0.1.0, built and tested on a simulated card only. Not yet run against a real DX8 or a Pi.**
+Status: **v0.2.0, built and tested on a simulated card only. Not yet run against a real DX8 or a Pi.**
 Nothing here is live until Clifford approves it and runs the bench test
 (`/workspace/dx8-log-offload/2026-12-05-pi-bench-test.md`).
 
@@ -21,19 +21,82 @@ local archive, verifies them with sha256, unmounts, and optionally pushes them t
 
 ## Install (on the Pi, Raspberry Pi OS Lite Bookworm 64-bit)
 
-Needs only what Lite already has: python3 (3.11), util-linux, systemd, udev. No apt packages, no pip.
+Needs only what Lite already has: python3 (3.11), util-linux, systemd, udev, curl. No apt packages, no pip.
+
+`install.sh` installs to `/usr/local/{sbin,lib/dx8-offload}`, config to `/etc/dx8-offload/`, systemd units, generates
+the udev rule, reloads udev and systemd, enables the fallback scan timer, and warns about automounters/fstab entries
+that could touch the card. It is safe to re-run, and re-running is the upgrade: an existing
+`/etc/dx8-offload/dx8-offload.conf` is kept and the new defaults are written beside it as `dx8-offload.conf.new`.
+**It does not enable or start `dx8-upload.timer` or `dx8-upload.service`.** Uploading stays off.
+The last line it prints is the installed version (`dx8-offload 0.2.0`). Check again with `sudo dx8-offload --version`.
+
+### Private repo (this one, until it is public)
+
+A fine-grained personal access token with Contents: Read-only is required. `read -rsp` keeps the token out of shell
+history. The installer sends it only as an `Authorization` header and does not write it to disk.
+
+```bash
+read -rsp 'GH_TOKEN: ' GH_TOKEN; echo
+export GH_TOKEN
+curl -fsSL \
+  -H "Authorization: Bearer $GH_TOKEN" \
+  -H "Accept: application/vnd.github.raw" \
+  -o install-release.sh \
+  "https://api.github.com/repos/crpearson/dx8-offload/contents/install-release.sh"
+bash install-release.sh
+sudo dx8-offload --version
+unset GH_TOKEN
+```
+
+Pin a release (the same command is an upgrade):
+
+```bash
+read -rsp 'GH_TOKEN: ' GH_TOKEN; echo
+export GH_TOKEN
+curl -fsSL \
+  -H "Authorization: Bearer $GH_TOKEN" \
+  -H "Accept: application/vnd.github.raw" \
+  -o install-release.sh \
+  "https://api.github.com/repos/crpearson/dx8-offload/contents/install-release.sh?ref=v0.2.0"
+DX8_VERSION=v0.2.0 bash install-release.sh
+sudo dx8-offload --version
+unset GH_TOKEN
+```
+
+`DX8_VERSION` accepts `latest` (the default), `v0.2.0`, or `0.2.0`. `DX8_REPO` defaults to `crpearson/dx8-offload`.
+With a token, the script reads `https://api.github.com/repos/$DX8_REPO/releases/latest` (or `releases/tags/vX.Y.Z`) and
+downloads `dx8-offload-<version>.tar.gz` and `dx8-offload-<version>.tar.gz.sha256` from each asset's API URL
+(`Accept: application/octet-stream`). It runs `sha256sum -c` before it unpacks anything.
+
+### Public repo
+
+Once the repository is public, the same installer is a release asset and no token is needed:
+
+```bash
+curl -fsSL https://github.com/crpearson/dx8-offload/releases/latest/download/install-release.sh | bash
+sudo dx8-offload --version
+```
+
+Pin a release:
+
+```bash
+curl -fsSL -o install-release.sh https://github.com/crpearson/dx8-offload/releases/download/v0.2.0/install-release.sh
+DX8_VERSION=v0.2.0 bash install-release.sh
+sudo dx8-offload --version
+```
+
+If that `curl` gets a 404, the repo is still private: set `GH_TOKEN` as above and re-run. The installer prints the same hint.
+
+### Manual tarball (no curl)
 
 ```bash
 # from your computer
-scp dx8-offload-0.1.0.tar.gz pi@<pi-address>:
+scp dx8-offload-0.2.0.tar.gz dx8-offload-0.2.0.tar.gz.sha256 pi@<pi-address>:
 # on the Pi
-sha256sum dx8-offload-0.1.0.tar.gz        # compare with the sha256 you were given
-tar xzf dx8-offload-0.1.0.tar.gz && cd dx8-offload-0.1.0 && sudo ./install.sh
+sha256sum -c dx8-offload-0.2.0.tar.gz.sha256
+tar xzf dx8-offload-0.2.0.tar.gz && cd dx8-offload-0.2.0 && sudo ./install.sh
+sudo dx8-offload --version
 ```
-
-`install.sh` is the one command: it installs to `/usr/local/{sbin,lib/dx8-offload}`, config to `/etc/dx8-offload/`,
-systemd units, generates the udev rule, enables the fallback scan timer, and warns about automounters/fstab entries
-that could touch the card. It is safe to re-run (it keeps an edited config). **It does not enable uploading.**
 
 ### Bench-test follow-up (fills in the open values)
 
@@ -88,6 +151,13 @@ Exit 3 if any object failed verification or conflicts exist; see `./pulled/PULL_
 `sudo ./uninstall.sh` removes programs, units and the udev rule and keeps config, logs and the archive.
 `--purge` also removes config/state/tool logs. `--purge-archive` also deletes the archive (asks you to type YES).
 The charger's card is never touched either way.
+
+## Cutting a release
+
+Pushing a tag `vX.Y.Z` that matches `__version__` in `lib/dx8offload/__init__.py` runs `.github/workflows/release.yml`.
+The workflow runs the tests, `./build-release.sh`, checks `dist/dx8-offload-X.Y.Z.tar.gz` against
+`dist/dx8-offload-X.Y.Z.tar.gz.sha256`, and publishes a GitHub Release with those two files and `install-release.sh`.
+The uploader is not turned on by that release.
 
 ## Tests
 
