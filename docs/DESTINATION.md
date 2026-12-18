@@ -45,9 +45,9 @@ If Clifford still prefers a syslog service, the archive on the Pi has everything
 ## Pick: Cloudflare R2 over the S3 API  (about $0.00/month at our volume)
 
 * Free tier covers us for decades: 0.19 GB/year vs 10 GB free; about 300 writes (log + manifest per file) and a few hundred reads a month vs 1M/10M free.
-* Documented, standard S3 protocol with AWS Signature V4, so the Pi needs no SDK (our client is about 120 lines of stdlib Python, validated against AWS's published SigV4 test vector). Also works unchanged with AWS S3, Backblaze B2 or MinIO if we ever switch: only the endpoint and keys change.
+* Documented, standard S3 protocol with AWS Signature V4, so the Pi needs no SDK (stdlib Python, validated against AWS's published SigV4 test vector). The same client speaks AWS S3 (virtual-hosted-style on `*.amazonaws.com`, regional endpoint and region such as `us-west-2`) and path-style R2, Backblaze B2, or MinIO. Endpoint, region, addressing, and least-privilege permissions are in `etc/upload.env.example`.
 * **Scoped credentials:** the Pi gets a token limited to one bucket (read+write), the puller gets a separate read-only token. A leak of the puller token cannot alter data.
-* **Idempotent and no duplicates by construction:** immutable keys `<prefix>/<SN>/<sha256>/<name>`; PUT with `If-None-Match: *` (R2 documents 412 for conditional PUTs); a retry of an identical file is a no-op.
+* **Idempotent and no duplicates by construction:** immutable keys `<prefix>/<SN>/<sha256>/<name>`; PUT with `If-None-Match: *`. R2 and AWS S3 both return 412 Precondition Failed when the key exists (treated as success, not retried). AWS may return 409 ConditionalRequestConflict on a race; that is retried. A retry of an identical file is a no-op.
 * **Completeness proof:** the manifest object (size, lines, sha256, charger, NNN, channel, name) is written last; the puller refuses files without a manifest or whose bytes do not match it.
 * Zero egress fees, so pulling every day costs nothing.
 

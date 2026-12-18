@@ -1,4 +1,4 @@
-"""Upload archived logs to S3-compatible object storage (Cloudflare R2 recommended).
+"""Upload archived logs to S3-compatible object storage (Cloudflare R2 or AWS S3).
 
 Design:
   * The local archive (/srv/dx8-logs/<SN>/) stays the source of truth; this only pushes copies.
@@ -7,6 +7,8 @@ Design:
         <prefix>/<SN>/<sha256>/<original name>.manifest.json    (commit marker, written LAST)
     A log that later grew gets a new sha256 -> new key. Re-uploading identical content is a no-op,
     so retries never duplicate. The manifest PUT (If-None-Match: *) is the acknowledgement.
+    412 Precondition Failed means that key is already stored (success, not retried). AWS may
+    return 409 ConditionalRequestConflict for a race; that is retried.
   * A puller treats a file as complete only if the manifest exists and the file's size and sha256
     match the manifest.
   * Switched off until configured: needs DX8_UPLOAD_ENABLED=1 plus credentials in a root-only env file.
@@ -63,8 +65,10 @@ def load_env(path, log, need_enabled=True):
 
 
 def client_from_env(env):
+    """Shared by the uploader and the puller so region and addressing stay in one place."""
     return s3.S3Client(env["DX8_S3_ENDPOINT"], env["DX8_S3_BUCKET"], env["DX8_S3_ACCESS_KEY_ID"],
-                       env["DX8_S3_SECRET_ACCESS_KEY"], env.get("DX8_S3_REGION", "auto"))
+                       env["DX8_S3_SECRET_ACCESS_KEY"], env.get("DX8_S3_REGION", "auto"),
+                       addressing=env.get("DX8_S3_ADDRESSING_STYLE", "auto"))
 
 
 def archive_files(archive):
@@ -119,7 +123,9 @@ class Uploader:
             except s3.NetworkError as e:
                 err = e
             except s3.S3Error as e:
-                if e.status < 500 and e.status != 429:
+                # 429 throttling, 5xx, and 409 ConditionalRequestConflict (AWS If-None-Match race)
+                # are worth another try. 412 never arrives here: put() returns "exists".
+                if e.status < 500 and e.status not in (429, 409):
                     raise  # credentials/permissions/config problem: do not hammer
                 err = e
             if i + 1 < self.retries:
@@ -190,7 +196,11 @@ def main(argv=None):
     env = load_env(a.env, log, need_enabled=not a.check)
     if env is None:
         return 0
-    c = client_from_env(env)
+    try:
+        c = client_from_env(env)
+    except ValueError as e:
+        log.error("bad S3 configuration: %s", e)
+        return 1
     if a.check:
         try:
             n = len(list(zip(range(1), c.list(env.get("DX8_S3_PREFIX", "dx8").strip("/") + "/"))))
