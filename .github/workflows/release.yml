@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        run: tests/run-tests.sh
+
+      - name: Check the tag matches __version__
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          [[ "$tag" == v* ]] || { echo "tag ${tag} does not match v*" >&2; exit 1; }
+          ver="${tag#v}"
+          py="$(python3 -c 'import re; print(re.search(r"__version__ = \"(.+?)\"", open("lib/dx8offload/__init__.py").read()).group(1))')"
+          if [[ "$ver" != "$py" ]]; then
+            echo "tag ${tag} does not match __version__ ${py}" >&2
+            exit 1
+          fi
+          echo "version=${ver}" >> "$GITHUB_OUTPUT"
+
+      - name: Build the release tarball
+        run: ./build-release.sh
+
+      - name: Verify the tarball checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver="${{ steps.ver.outputs.version }}"
+          test -f "dist/dx8-offload-${ver}.tar.gz"
+          test -f "dist/dx8-offload-${ver}.tar.gz.sha256"
+          (cd dist && sha256sum --strict -c "dx8-offload-${ver}.tar.gz.sha256")
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          ver="${{ steps.ver.outputs.version }}"
+          gh release create "$GITHUB_REF_NAME" \
+            "dist/dx8-offload-${ver}.tar.gz" \
+            "dist/dx8-offload-${ver}.tar.gz.sha256" \
+            install-release.sh \
+            --title "dx8-offload ${ver}" \
+            --verify-tag \
+            --notes "dx8-offload ${ver}. Verify with sha256sum -c dx8-offload-${ver}.tar.gz.sha256 before installing. install-release.sh installs or upgrades. The uploader is not enabled."

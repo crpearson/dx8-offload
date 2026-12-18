@@ -66,8 +66,10 @@ else
   "$SBIN/dx8-offload" regen-udev
   udevadm control --reload
   systemctl daemon-reload
+  # Keep the fallback scan timer enabled across upgrades.
+  # Never enable or start dx8-upload.timer or dx8-upload.service. A disabled uploader
+  # stays disabled; one the operator already enabled is left as they set it.
   systemctl enable --now dx8-offload-scan.timer
-  # NOTE: dx8-upload.timer is deliberately NOT enabled. See README "Optional upload".
 fi
 
 say "Checking for things that could touch the charger's card"
@@ -82,6 +84,8 @@ if [[ -z "$D" ]]; then
   fi
 fi
 
+INSTALLED_VERSION="$("$SBIN/dx8-offload" --version)"
+
 cat <<MSG
 
 Installed. Next steps (nothing has been copied yet):
@@ -90,4 +94,7 @@ Installed. Next steps (nothing has been copied yet):
        /etc/dx8-offload/dx8-offload.conf        then:   sudo dx8-offload regen-udev
   3. Watch it work:   journalctl -u 'dx8-offload@*' -f      and      tail -f /var/log/dx8-offload/dx8-offload.log
 Logs are archived under $ARCHIVE/<serial>/ . Upload to the internet is OFF; see README.
+dx8-upload.timer and dx8-upload.service were not enabled or started.
+
+${INSTALLED_VERSION}
 MSG
