@@ -185,6 +185,9 @@ class FakeS3(socketserver.ThreadingMixIn, http.server.HTTPServer):
         self.log = []          # (method, key) of every request that reached the store logic
         self.puts = []         # keys of PUTs that were stored
         self.drop = []         # list of ("put"|"put-after-store", predicate(key)) one-shot fault injections
+        self.scripted = []     # list of (method, predicate(key), status) one-shot responses after auth
+        self.saw_412 = []      # keys that got If-None-Match 412
+        self.put_meta = []     # (key, signed_headers, if-none-match) for every authenticated PUT
         self.lock = threading.Lock()
 
     @property
@@ -249,6 +252,14 @@ class _H(http.server.BaseHTTPRequestHandler):
         with srv.lock:
             srv.log.append((self.command, key))
             if self.command == "PUT":
+                auth = self.headers.get("Authorization", "")
+                signed = auth.split("SignedHeaders=")[1].split(",")[0] if "SignedHeaders=" in auth else ""
+                srv.put_meta.append((key, signed, self.headers.get("If-None-Match")))
+            for i, (method, pred, status) in enumerate(srv.scripted):
+                if method == self.command and pred(key):
+                    srv.scripted.pop(i)
+                    return self._reply(status, b"<Error><Code>ConditionalRequestConflict</Code></Error>")
+            if self.command == "PUT":
                 for i, (mode, pred) in enumerate(srv.drop):
                     if pred(key):
                         srv.drop.pop(i)
@@ -259,6 +270,7 @@ class _H(http.server.BaseHTTPRequestHandler):
                         self.connection.close()
                         return
                 if self.headers.get("If-None-Match") == "*" and key in srv.objs:
+                    srv.saw_412.append(key)
                     return self._reply(412, b"<Error><Code>PreconditionFailed</Code></Error>")
                 srv.objs[key] = body
                 srv.puts.append(key)

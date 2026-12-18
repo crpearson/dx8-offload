@@ -117,6 +117,11 @@ Statuses: NEW, UPDATED (grew), UNCHANGED, PARTIAL (skipped, retry later), EMPTY,
 * **Recommended push target (optional, OFF by default): Cloudflare R2** (S3-compatible object storage), about $0/month
   at a handful of logs a day. `dx8-upload` pushes whole files; the manifest object is written last as the acknowledgement;
   retried every 10 minutes until acknowledged; idempotent (immutable content-addressed keys, `If-None-Match: *`).
+* **AWS S3** uses the same uploader and puller. Set the regional API endpoint and region
+  (`https://s3.us-west-2.amazonaws.com` and `us-west-2`; `us-east-1` for US East).
+  `DX8_S3_ADDRESSING_STYLE=auto` uses virtual-hosted-style on `*.amazonaws.com` and path-style on R2.
+  Least-privilege IAM and R2 token permissions are in `etc/upload.env.example`. The upload stays off
+  (`DX8_UPLOAD_ENABLED=0`, and `install.sh` does not enable `dx8-upload.timer`).
 * **Pull side:** `tools/dx8-pull` (reference puller, runs where Lary's validation runs) rebuilds the exact files, checks each
   one against its manifest (size, sha256, ends on a newline), and writes `<out>/<SN>/<original name>`. Its output feeds Lary's
   mapping and validation; nothing is published from it directly.
@@ -127,7 +132,7 @@ Statuses: NEW, UPDATED (grew), UNCHANGED, PARTIAL (skipped, retry later), EMPTY,
 
 ```bash
 sudo install -m 600 -o root /etc/dx8-offload/upload.env.example /etc/dx8-offload/upload.env
-sudo nano /etc/dx8-offload/upload.env        # endpoint, bucket, scoped key; set DX8_UPLOAD_ENABLED=1
+sudo nano /etc/dx8-offload/upload.env        # AWS S3 or R2 examples are in the file; set DX8_UPLOAD_ENABLED=1
 sudo dx8-upload --check                      # authenticates and lists the bucket; uploads nothing
 sudo dx8-upload --dry-run                    # shows what would be sent
 sudo systemctl enable --now dx8-upload.timer

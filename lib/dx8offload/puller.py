@@ -28,8 +28,7 @@ def common_read(path):
 
 
 def client(env):
-    return s3.S3Client(env["DX8_S3_ENDPOINT"], env["DX8_S3_BUCKET"], env["DX8_S3_ACCESS_KEY_ID"],
-                       env["DX8_S3_SECRET_ACCESS_KEY"], env.get("DX8_S3_REGION", "auto"))
+    return uploader.client_from_env(env)
 
 
 def pull(c, prefix, out, only_sn=None, log=print):
@@ -127,7 +126,12 @@ def main(argv=None):
     if missing:
         print("missing:", ", ".join(missing), file=sys.stderr)
         return 2
-    r = pull(client(env), a.prefix or env.get("DX8_S3_PREFIX", "dx8"), a.out, a.sn)
+    try:
+        c = client(env)
+    except ValueError as e:
+        print("bad S3 configuration:", e, file=sys.stderr)
+        return 2
+    r = pull(c, a.prefix or env.get("DX8_S3_PREFIX", "dx8"), a.out, a.sn)
     print("pulled ok=%d unchanged=%d bad=%d incomplete=%d conflicts=%d (report: %s/PULL_REPORT.json)" % (
         len(r["ok"]), len(r["unchanged"]), len(r["bad"]), len(r["incomplete"]), len(r["conflicts"]), a.out))
     return 3 if (r["bad"] or r["conflicts"]) else 0
