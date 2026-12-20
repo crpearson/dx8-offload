@@ -1,12 +1,35 @@
 # dx8-offload: copy iCharger DX8 charge logs off the charger over USB
 
 Status: **v0.3.0, built and tested on a simulated card only. Not yet run against a real DX8 or a Pi.**
-Nothing here is live until Clifford approves it and runs the bench test
-(`/workspace/dx8-log-offload/2026-12-05-pi-bench-test.md`).
+Treat the first real-hardware run as a bench test: confirm USB IDs, serials, and that the charger stays idle while the
+drive is mounted read-only.
 
 A Raspberry Pi 4 sits next to the chargers. When a DX8 is idle (USB PD Off, Communication On) it shows up as a
 USB drive. The Pi mounts it **read-only**, copies new `LiPo[Storage_NNN_CHx].txt` logs (and other `*.txt` logs) into a
 local archive, verifies them with sha256, unmounts, and optionally pushes them to object storage. No more microSD pulling.
+
+## Quickstart
+
+A Raspberry Pi and one or more Junsi iCharger DX8s can go from a fresh install to local offload like this.
+
+1. **Configure each DX8.** On the charger: `SYSTEM MENU → 5. USB PD → 1. USB PD Off, Communication On`.
+   DX8 firmware V1.17 can hang USB enumeration if the charger is already plugged in when a Raspberry Pi 4 boots.
+   Optional Pi 4 `uhubctl` VBUS gating (step 4) covers that case; it is off by default.
+
+2. **Install the latest release** (no GitHub token needed):
+
+```bash
+curl -fsSL https://github.com/crpearson/dx8-offload/releases/latest/download/install-release.sh | bash
+```
+
+3. **Verify.** Run `sudo dx8-offload status`, then look in `/srv/dx8-logs/<SERIAL>/` for copied logs.
+   Use `sudo dx8-offload discover` to confirm USB IDs and serials, or to fill in friendly names under `[chargers]`
+   in `/etc/dx8-offload/dx8-offload.conf`.
+
+4. **Optional next steps.**
+   - S3/R2 upload: copy and edit `/etc/dx8-offload/upload.env` (see [Turning on the upload](#turning-on-the-upload-after-the-bucket-is-set-up-this-program-creates-no-accounts-buckets-or-tokens)).
+   - Pi 4 VBUS gating: `sudo apt install uhubctl`, set `[vbus] enabled = true` in `/etc/dx8-offload/dx8-offload.conf`, then
+     `sudo dx8-offload regen-udev && sudo dx8-offload apply-vbus && sudo systemctl enable --now dx8-vbus-init.service`.
 
 ## What it guarantees
 
@@ -16,7 +39,7 @@ local archive, verifies them with sha256, unmounts, and optionally pushes them t
 | Only complete logs | A log is installed only if its last byte is `\n`. If it still ends mid-line it is skipped and picked up again on a later plug/timer run once it has grown. |
 | Safe copy | read to a temp file in `<archive>/.staging/`, sha256 of what was read, re-hash the temp file, fsync, atomic `rename` into place. |
 | Drive vanishes | Read/mount errors abort the run (exit 75), temp files are deleted, mount is lazily unmounted (`umount -l`), files already completed are kept, the rest is retried on the next plug event or the scan timer (5 minutes by default; 10 minutes when VBUS gating is on). |
-| Two chargers never merge | Each log's own header (`@Model:DX8; ...; SN:2604012839`) decides its folder: `/srv/dx8-logs/<SN>/<original file name>`. Same NNN on two chargers = two different folders. Logs with no readable SN go to `_unassigned/<usb serial>/`, never guessed. Same name but different content (not an extension) is kept in `<SN>/_conflicts/<sha12>/`, never overwritten. |
+| Two chargers never merge | Each log's own header (`@Model:DX8; ...; SN:2603000001`) decides its folder: `/srv/dx8-logs/<SN>/<original file name>`. Same NNN on two chargers = two different folders. Logs with no readable SN go to `_unassigned/<usb serial>/`, never guessed. Same name but different content (not an extension) is kept in `<SN>/_conflicts/<sha12>/`, never overwritten. |
 | Name map | `[chargers] DX8-1 = <SN>` in the config (blank until the bench test shows the SNs). Creates `/srv/dx8-logs/by-name/DX8-1 -> ../<SN>` and tags uploads with the friendly name. |
 
 ## Install (on the Pi, Raspberry Pi OS Lite Bookworm 64-bit)
@@ -30,6 +53,65 @@ re-run, and re-running is the upgrade: an existing `/etc/dx8-offload/dx8-offload
 are written beside it as `dx8-offload.conf.new`.
 **It does not enable or start `dx8-upload.timer` or `dx8-upload.service`.** Uploading stays off.
 The last line it prints is the installed version (`dx8-offload 0.3.0`). Check again with `sudo dx8-offload --version`.
+
+### Public GitHub Releases (no token)
+
+The installer is a release asset. No GitHub token is needed:
+
+```bash
+curl -fsSL https://github.com/crpearson/dx8-offload/releases/latest/download/install-release.sh | bash
+sudo dx8-offload --version
+```
+
+Pin a release (the same command is an upgrade):
+
+```bash
+curl -fsSL -o install-release.sh https://github.com/crpearson/dx8-offload/releases/download/v0.3.0/install-release.sh
+DX8_VERSION=v0.3.0 bash install-release.sh
+sudo dx8-offload --version
+```
+
+`DX8_VERSION` accepts `latest` (the default), `v0.3.0`, or `0.3.0`. `DX8_REPO` defaults to `crpearson/dx8-offload`.
+The installer downloads `dx8-offload-<version>.tar.gz` and `dx8-offload-<version>.tar.gz.sha256` from the GitHub
+Release and runs `sha256sum -c` before it unpacks anything.
+
+### Private forks or mirrors (optional)
+
+A private fork or mirror needs a fine-grained personal access token with Contents: Read-only. `read -rsp` keeps the
+token out of shell history. The installer sends it only as an `Authorization` header and does not write it to disk.
+
+```bash
+read -rsp 'GH_TOKEN: ' GH_TOKEN; echo
+export GH_TOKEN
+curl -fsSL \
+  -H "Authorization: Bearer $GH_TOKEN" \
+  -H "Accept: application/vnd.github.raw" \
+  -o install-release.sh \
+  "https://api.github.com/repos/crpearson/dx8-offload/contents/install-release.sh"
+bash install-release.sh
+sudo dx8-offload --version
+unset GH_TOKEN
+```
+
+Pin a release on a private fork or mirror:
+
+```bash
+read -rsp 'GH_TOKEN: ' GH_TOKEN; echo
+export GH_TOKEN
+curl -fsSL \
+  -H "Authorization: Bearer $GH_TOKEN" \
+  -H "Accept: application/vnd.github.raw" \
+  -o install-release.sh \
+  "https://api.github.com/repos/crpearson/dx8-offload/contents/install-release.sh?ref=v0.3.0"
+DX8_VERSION=v0.3.0 bash install-release.sh
+sudo dx8-offload --version
+unset GH_TOKEN
+```
+
+With a token, the script reads `https://api.github.com/repos/$DX8_REPO/releases/latest` (or `releases/tags/vX.Y.Z`) and
+downloads the tarball and checksum from each asset's API URL (`Accept: application/octet-stream`). If the public
+`curl` above gets a 404, the repository is still private: set `GH_TOKEN` as here and re-run. The installer prints the
+same hint.
 
 ### Opt-in USB VBUS gating (Raspberry Pi 4 cold-boot hang)
 
@@ -69,63 +151,6 @@ Bench check before leaving gating on: start a charge, let a VBUS window open mid
 charging and the next idle window copies the new logs (recovery cycle). Also confirm a cold boot with the DX8 already
 plugged in enumerates after `vbus-init` powers the hub off and the first scan window turns it back on.
 
-### Private repo (this one, until it is public)
-
-A fine-grained personal access token with Contents: Read-only is required. `read -rsp` keeps the token out of shell
-history. The installer sends it only as an `Authorization` header and does not write it to disk.
-
-```bash
-read -rsp 'GH_TOKEN: ' GH_TOKEN; echo
-export GH_TOKEN
-curl -fsSL \
-  -H "Authorization: Bearer $GH_TOKEN" \
-  -H "Accept: application/vnd.github.raw" \
-  -o install-release.sh \
-  "https://api.github.com/repos/crpearson/dx8-offload/contents/install-release.sh"
-bash install-release.sh
-sudo dx8-offload --version
-unset GH_TOKEN
-```
-
-Pin a release (the same command is an upgrade):
-
-```bash
-read -rsp 'GH_TOKEN: ' GH_TOKEN; echo
-export GH_TOKEN
-curl -fsSL \
-  -H "Authorization: Bearer $GH_TOKEN" \
-  -H "Accept: application/vnd.github.raw" \
-  -o install-release.sh \
-  "https://api.github.com/repos/crpearson/dx8-offload/contents/install-release.sh?ref=v0.3.0"
-DX8_VERSION=v0.3.0 bash install-release.sh
-sudo dx8-offload --version
-unset GH_TOKEN
-```
-
-`DX8_VERSION` accepts `latest` (the default), `v0.3.0`, or `0.3.0`. `DX8_REPO` defaults to `crpearson/dx8-offload`.
-With a token, the script reads `https://api.github.com/repos/$DX8_REPO/releases/latest` (or `releases/tags/vX.Y.Z`) and
-downloads `dx8-offload-<version>.tar.gz` and `dx8-offload-<version>.tar.gz.sha256` from each asset's API URL
-(`Accept: application/octet-stream`). It runs `sha256sum -c` before it unpacks anything.
-
-### Public repo
-
-Once the repository is public, the same installer is a release asset and no token is needed:
-
-```bash
-curl -fsSL https://github.com/crpearson/dx8-offload/releases/latest/download/install-release.sh | bash
-sudo dx8-offload --version
-```
-
-Pin a release:
-
-```bash
-curl -fsSL -o install-release.sh https://github.com/crpearson/dx8-offload/releases/download/v0.3.0/install-release.sh
-DX8_VERSION=v0.3.0 bash install-release.sh
-sudo dx8-offload --version
-```
-
-If that `curl` gets a 404, the repo is still private: set `GH_TOKEN` as above and re-run. The installer prints the same hint.
-
 ### Manual tarball (no curl)
 
 ```bash
@@ -148,7 +173,7 @@ sudo dx8-offload --version
    Manual run: `sudo dx8-offload handle /dev/sda1`. `sudo dx8-offload status` shows the map, archive counts, and VBUS state.
    With `[vbus] enabled = true`, watch `journalctl -u dx8-offload-scan.service -f` instead; udev no longer starts the `@` unit.
 
-Log lines look like: `2026-12-05 22:10:03 INFO  [sda1] NEW       2604012839/LiPo[Storage_112_CH1].txt 108123 bytes sha256=ab12cd34ef56a7b8`.
+Log lines look like: `2026-12-05 22:10:03 INFO  [sda1] NEW       2603000001/LiPo[Storage_112_CH1].txt 108123 bytes sha256=ab12cd34ef56a7b8`.
 Statuses: NEW, UPDATED (grew), UNCHANGED, PARTIAL (skipped, retry later), EMPTY, CONFLICT, UNASSIGNED.
 
 ## Where the logs go (see docs/DESTINATION.md for the comparison and pricing)
@@ -162,13 +187,13 @@ Statuses: NEW, UPDATED (grew), UNCHANGED, PARTIAL (skipped, retry later), EMPTY,
   `DX8_S3_ADDRESSING_STYLE=auto` uses virtual-hosted-style on `*.amazonaws.com` and path-style on R2.
   Least-privilege IAM and R2 token permissions are in `etc/upload.env.example`. The upload stays off
   (`DX8_UPLOAD_ENABLED=0`, and `install.sh` does not enable `dx8-upload.timer`).
-* **Pull side:** `tools/dx8-pull` (reference puller, runs where Lary's validation runs) rebuilds the exact files, checks each
-  one against its manifest (size, sha256, ends on a newline), and writes `<out>/<SN>/<original name>`. Its output feeds Lary's
+* **Pull side:** `tools/dx8-pull` (reference puller, runs on the analysis or validation host) rebuilds the exact files, checks each
+  one against its manifest (size, sha256, ends on a newline), and writes `<out>/<SN>/<original name>`. Its output feeds
   mapping and validation; nothing is published from it directly.
 * **Manual fallback:** `sudo dx8-make-tarball` builds a dated tar.gz (`<SN>/<original names>`) of logs not yet packed, for
-  Lary's existing upload flow. Not used automatically.
+  an existing upload flow. Not used automatically.
 
-### Turning on the upload (after Clifford sets up the bucket; this program creates no accounts, buckets or tokens)
+### Turning on the upload (after the bucket is set up; this program creates no accounts, buckets or tokens)
 
 ```bash
 sudo install -m 600 -o root /etc/dx8-offload/upload.env.example /etc/dx8-offload/upload.env
@@ -187,7 +212,7 @@ lines, sha256, complete). A log that grew gets a new sha256 key; the puller take
 Puller (anywhere with python3; read-only credentials, ideally a separate read-only token):
 ```bash
 DX8_S3_ENDPOINT=... DX8_S3_BUCKET=... DX8_S3_ACCESS_KEY_ID=... DX8_S3_SECRET_ACCESS_KEY=... \
-  python3 tools/dx8-pull --out ./pulled          # or: --env /path/to/pull.env --sn 2604012839
+  python3 tools/dx8-pull --out ./pulled          # or: --env /path/to/pull.env --sn 2603000001
 ```
 Exit 3 if any object failed verification or conflicts exist; see `./pulled/PULL_REPORT.json`.
 
@@ -207,3 +232,7 @@ The uploader is not turned on by that release.
 ## Tests
 
 `tests/run-tests.sh` (no root, hardware or network needed). See docs/TEST_REPORT.md for what it covers and what it cannot.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
