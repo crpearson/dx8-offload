@@ -21,7 +21,7 @@ fail() {
 ok() { printf 'ok  %s\n' "$*"; }
 
 ver="$(python3 -c 'import re;print(re.search(r"__version__ = \"(.+?)\"", open("lib/dx8offload/__init__.py").read()).group(1))')"
-[[ "$ver" == "0.2.0" ]] || fail "expected __version__ 0.2.0, got $ver"
+[[ "$ver" == "0.3.0" ]] || fail "expected __version__ 0.3.0, got $ver"
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT

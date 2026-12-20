@@ -1,6 +1,6 @@
 # dx8-offload: copy iCharger DX8 charge logs off the charger over USB
 
-Status: **v0.2.0, built and tested on a simulated card only. Not yet run against a real DX8 or a Pi.**
+Status: **v0.3.0, built and tested on a simulated card only. Not yet run against a real DX8 or a Pi.**
 Nothing here is live until Clifford approves it and runs the bench test
 (`/workspace/dx8-log-offload/2026-12-05-pi-bench-test.md`).
 
@@ -29,7 +29,7 @@ while `[vbus] enabled = false`), and warns about automounters/fstab entries that
 re-run, and re-running is the upgrade: an existing `/etc/dx8-offload/dx8-offload.conf` is kept and the new defaults
 are written beside it as `dx8-offload.conf.new`.
 **It does not enable or start `dx8-upload.timer` or `dx8-upload.service`.** Uploading stays off.
-The last line it prints is the installed version (`dx8-offload 0.2.0`). Check again with `sudo dx8-offload --version`.
+The last line it prints is the installed version (`dx8-offload 0.3.0`). Check again with `sudo dx8-offload --version`.
 
 ### Opt-in USB VBUS gating (Raspberry Pi 4 cold-boot hang)
 
@@ -96,13 +96,13 @@ curl -fsSL \
   -H "Authorization: Bearer $GH_TOKEN" \
   -H "Accept: application/vnd.github.raw" \
   -o install-release.sh \
-  "https://api.github.com/repos/crpearson/dx8-offload/contents/install-release.sh?ref=v0.2.0"
-DX8_VERSION=v0.2.0 bash install-release.sh
+  "https://api.github.com/repos/crpearson/dx8-offload/contents/install-release.sh?ref=v0.3.0"
+DX8_VERSION=v0.3.0 bash install-release.sh
 sudo dx8-offload --version
 unset GH_TOKEN
 ```
 
-`DX8_VERSION` accepts `latest` (the default), `v0.2.0`, or `0.2.0`. `DX8_REPO` defaults to `crpearson/dx8-offload`.
+`DX8_VERSION` accepts `latest` (the default), `v0.3.0`, or `0.3.0`. `DX8_REPO` defaults to `crpearson/dx8-offload`.
 With a token, the script reads `https://api.github.com/repos/$DX8_REPO/releases/latest` (or `releases/tags/vX.Y.Z`) and
 downloads `dx8-offload-<version>.tar.gz` and `dx8-offload-<version>.tar.gz.sha256` from each asset's API URL
 (`Accept: application/octet-stream`). It runs `sha256sum -c` before it unpacks anything.
@@ -119,8 +119,8 @@ sudo dx8-offload --version
 Pin a release:
 
 ```bash
-curl -fsSL -o install-release.sh https://github.com/crpearson/dx8-offload/releases/download/v0.2.0/install-release.sh
-DX8_VERSION=v0.2.0 bash install-release.sh
+curl -fsSL -o install-release.sh https://github.com/crpearson/dx8-offload/releases/download/v0.3.0/install-release.sh
+DX8_VERSION=v0.3.0 bash install-release.sh
 sudo dx8-offload --version
 ```
 
@@ -130,10 +130,10 @@ If that `curl` gets a 404, the repo is still private: set `GH_TOKEN` as above an
 
 ```bash
 # from your computer
-scp dx8-offload-0.2.0.tar.gz dx8-offload-0.2.0.tar.gz.sha256 pi@<pi-address>:
+scp dx8-offload-0.3.0.tar.gz dx8-offload-0.3.0.tar.gz.sha256 pi@<pi-address>:
 # on the Pi
-sha256sum -c dx8-offload-0.2.0.tar.gz.sha256
-tar xzf dx8-offload-0.2.0.tar.gz && cd dx8-offload-0.2.0 && sudo ./install.sh
+sha256sum -c dx8-offload-0.3.0.tar.gz.sha256
+tar xzf dx8-offload-0.3.0.tar.gz && cd dx8-offload-0.3.0 && sudo ./install.sh
 sudo dx8-offload --version
 ```
 
