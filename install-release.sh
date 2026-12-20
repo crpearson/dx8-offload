@@ -3,7 +3,7 @@
 # The same command is a fresh install or an upgrade. install.sh keeps an existing
 # /etc/dx8-offload/dx8-offload.conf and does not enable or start the uploader.
 #
-#   DX8_VERSION   latest (default), or v0.2.0, or 0.2.0
+#   DX8_VERSION   latest (default), or v0.3.0, or 0.3.0
 #   DX8_REPO      owner/name (default crpearson/dx8-offload)
 #   GH_TOKEN      fine-grained PAT with Contents: Read-only (or GITHUB_TOKEN)
 #   DESTDIR       passed through to install.sh (staging root; no systemctl)
