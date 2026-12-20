@@ -4,6 +4,9 @@ Description=Fallback scan for an idle iCharger DX8 USB drive (read-only)
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/dx8-offload scan
+# Belt-and-braces: timeout or kill -9 still turns VBUS off once idle.
+# Fast no-op when [vbus] enabled = false. The leading '-' ignores failure.
+ExecStopPost=-/usr/local/sbin/dx8-offload vbus-off --if-idle
 SuccessExitStatus=75
 TimeoutStartSec=20min
 Nice=10

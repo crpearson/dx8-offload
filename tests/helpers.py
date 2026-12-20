@@ -104,9 +104,13 @@ class Env(unittest.TestCase):
         self.run_dir = os.path.join(self.tmp, "run")
         self.shim_log = os.path.join(self.tmp, "shim.log")
         open(self.shim_log, "w").close()
+        self.uhubctl_state = os.path.join(self.tmp, "uhubctl.state")
+        with open(self.uhubctl_state, "w") as f:
+            f.write("on\n")
         self.conf = os.path.join(self.tmp, "dx8.conf")
         self.write_conf()
         os.environ["SHIM_LOG"] = self.shim_log
+        os.environ["SHIM_UHUBCTL_STATE"] = self.uhubctl_state
 
     def _cleanup(self):
         for c in self.cards:
@@ -114,6 +118,11 @@ class Env(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
         os.environ.pop("SHIM_LOG", None)
         os.environ.pop("SHIM_MOUNT_FAIL", None)
+        os.environ.pop("SHIM_UHUBCTL_STATE", None)
+        os.environ.pop("SHIM_UHUBCTL_PROBE_FAIL", None)
+        os.environ.pop("SHIM_UHUBCTL_OFF_FAIL", None)
+        os.environ.pop("DX8_OFFLOAD_MOUNTINFO", None)
+        os.environ.pop("DX8_VBUS_INIT_WAIT", None)
 
     def write_conf(self, extra=None):
         cp = configparser.ConfigParser(interpolation=None)
@@ -122,7 +131,8 @@ class Env(unittest.TestCase):
         cp["general"] = {"archive_dir": self.archive, "state_dir": self.state, "run_dir": self.run_dir, "log_file": ""}
         cp["device"] = {"verify_mountinfo": "false", "mount_retries": "1", "mount_retry_delay": "0"}
         cp["chargers"] = {"DX8-1": SN1, "DX8-2": SN2}
-        cp["commands"] = {"mount": shims + "/mount", "umount": shims + "/umount", "blockdev": shims + "/blockdev"}
+        cp["commands"] = {"mount": shims + "/mount", "umount": shims + "/umount", "blockdev": shims + "/blockdev",
+                          "uhubctl": shims + "/uhubctl"}
         for sec, kv in (extra or {}).items():
             if sec not in cp:
                 cp[sec] = {}

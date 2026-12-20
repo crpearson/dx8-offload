@@ -145,7 +145,9 @@ class OffloadTests(helpers.Env):
         self.assertIn("will retry", out)
         self.assertFalse(os.path.exists(self.archived(SN1)))
         self.assertEqual(self.leftovers(), [])
-        self.assertEqual(os.listdir(self.run_dir) if os.path.isdir(self.run_dir) else [], ["lock"])
+        leftover = set(os.listdir(self.run_dir) if os.path.isdir(self.run_dir) else [])
+        self.assertTrue(leftover <= {"lock", "vbus.lock"}, leftover)
+        self.assertIn("lock", leftover)
         # device node vanished entirely before the mount
         gone = os.path.join(self.tmp, "dev-gone")
         rc, out = self.cli("handle", gone)

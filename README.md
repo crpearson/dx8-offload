@@ -15,7 +15,7 @@ local archive, verifies them with sha256, unmounts, and optionally pushes them t
 | Never write to the card | `mount -o ro,noexec,nosuid,nodev,noatime`, `blockdev --setro` on the disk and partition first, mount checked read-only in `/proc/self/mountinfo` or abort. The program refuses a config that lacks those options or adds `rw`. No `fsck`, no delete, no rename, no `touch` anywhere on the card. udev tells udisks-style automounters to ignore the drive. |
 | Only complete logs | A log is installed only if its last byte is `\n`. If it still ends mid-line it is skipped and picked up again on a later plug/timer run once it has grown. |
 | Safe copy | read to a temp file in `<archive>/.staging/`, sha256 of what was read, re-hash the temp file, fsync, atomic `rename` into place. |
-| Drive vanishes | Read/mount errors abort the run (exit 75), temp files are deleted, mount is lazily unmounted (`umount -l`), files already completed are kept, the rest is retried on the next plug event or the 5-minute timer. |
+| Drive vanishes | Read/mount errors abort the run (exit 75), temp files are deleted, mount is lazily unmounted (`umount -l`), files already completed are kept, the rest is retried on the next plug event or the scan timer (5 minutes by default; 10 minutes when VBUS gating is on). |
 | Two chargers never merge | Each log's own header (`@Model:DX8; ...; SN:2604012839`) decides its folder: `/srv/dx8-logs/<SN>/<original file name>`. Same NNN on two chargers = two different folders. Logs with no readable SN go to `_unassigned/<usb serial>/`, never guessed. Same name but different content (not an extension) is kept in `<SN>/_conflicts/<sha12>/`, never overwritten. |
 | Name map | `[chargers] DX8-1 = <SN>` in the config (blank until the bench test shows the SNs). Creates `/srv/dx8-logs/by-name/DX8-1 -> ../<SN>` and tags uploads with the friendly name. |
 
@@ -24,11 +24,50 @@ local archive, verifies them with sha256, unmounts, and optionally pushes them t
 Needs only what Lite already has: python3 (3.11), util-linux, systemd, udev, curl. No apt packages, no pip.
 
 `install.sh` installs to `/usr/local/{sbin,lib/dx8-offload}`, config to `/etc/dx8-offload/`, systemd units, generates
-the udev rule, reloads udev and systemd, enables the fallback scan timer, and warns about automounters/fstab entries
-that could touch the card. It is safe to re-run, and re-running is the upgrade: an existing
-`/etc/dx8-offload/dx8-offload.conf` is kept and the new defaults are written beside it as `dx8-offload.conf.new`.
+the udev rule, reloads udev and systemd, enables the fallback scan timer and `dx8-vbus-init.service` (a fast no-op
+while `[vbus] enabled = false`), and warns about automounters/fstab entries that could touch the card. It is safe to
+re-run, and re-running is the upgrade: an existing `/etc/dx8-offload/dx8-offload.conf` is kept and the new defaults
+are written beside it as `dx8-offload.conf.new`.
 **It does not enable or start `dx8-upload.timer` or `dx8-upload.service`.** Uploading stays off.
 The last line it prints is the installed version (`dx8-offload 0.2.0`). Check again with `sudo dx8-offload --version`.
+
+### Opt-in USB VBUS gating (Raspberry Pi 4 cold-boot hang)
+
+Junsi DX8 firmware V1.17 can hang USB enumeration if the charger is already plugged in when the Pi 4 boots.
+Opt-in gating keeps hub VBUS **off** except for a short scan window. It is **off by default**, so a non-Pi4 or
+non-`uhubctl` install is unchanged.
+
+**Pi 4 VL805 warning:** USB power on hub `1-1` is ganged. Enabling gating cuts VBUS to **every** port on that hub.
+Nothing else may be plugged into hub `1-1` (keyboard, disk, other USB devices). Confirm the hub location with
+`uhubctl` before turning this on.
+
+Enable it only after the rest of the offload path works:
+
+```bash
+sudo apt install uhubctl
+sudo nano /etc/dx8-offload/dx8-offload.conf    # set  [vbus] enabled = true   (unquoted)
+sudo dx8-offload regen-udev
+sudo dx8-offload apply-vbus                   # 10-minute scan timer, TimeoutStartSec=5min
+sudo systemctl enable --now dx8-vbus-init.service
+sudo dx8-offload status
+```
+
+`install.sh` does **not** `apt install uhubctl`. If `[vbus] enabled = true` and `uhubctl` is missing, it prints a
+warning. Re-running `install.sh` after the config change also regenerates udev and applies the drop-ins.
+
+With gating on, `dx8-offload scan` turns VBUS on, waits up to `settle_seconds` (and `quiet_seconds` after the last
+enumeration), offloads every DX8 it finds, then turns VBUS off. udev still ignores the drive for automounters but
+does not start `dx8-offload@`. A stale udev unit that still fires exits 0 with `VBUS gating enabled; scan owns offload`.
+If `uhubctl` is missing or the hub probe fails, scan logs `ERROR` and falls back to the always-on scan so copies are
+not skipped silently. If VBUS OFF fails after retries, scan exits non-zero so `systemctl --failed` shows it; the next
+window tries again.
+
+`dx8-upload.service` only reads the local archive and talks to the network. It does not touch USB and runs the same
+while VBUS is off.
+
+Bench check before leaving gating on: start a charge, let a VBUS window open mid-charge, confirm the charger keeps
+charging and the next idle window copies the new logs (recovery cycle). Also confirm a cold boot with the DX8 already
+plugged in enumerates after `vbus-init` powers the hub off and the first scan window turns it back on.
 
 ### Private repo (this one, until it is public)
 
@@ -106,7 +145,8 @@ sudo dx8-offload --version
    `fstype` (optional), `log_dir` if the folder differs, and `DX8-1` / `DX8-2` = the SNs (the `SN:` field on the first
    line of any log, e.g. `head -1 /srv/dx8-logs/<SN>/*.txt`). Then `sudo dx8-offload regen-udev`.
 3. Plug and watch: `journalctl -u 'dx8-offload@*' -f` and `tail -f /var/log/dx8-offload/dx8-offload.log`.
-   Manual run: `sudo dx8-offload handle /dev/sda1`. `sudo dx8-offload status` shows the map and archive counts.
+   Manual run: `sudo dx8-offload handle /dev/sda1`. `sudo dx8-offload status` shows the map, archive counts, and VBUS state.
+   With `[vbus] enabled = true`, watch `journalctl -u dx8-offload-scan.service -f` instead; udev no longer starts the `@` unit.
 
 Log lines look like: `2026-12-05 22:10:03 INFO  [sda1] NEW       2604012839/LiPo[Storage_112_CH1].txt 108123 bytes sha256=ab12cd34ef56a7b8`.
 Statuses: NEW, UPDATED (grew), UNCHANGED, PARTIAL (skipped, retry later), EMPTY, CONFLICT, UNASSIGNED.
@@ -153,7 +193,7 @@ Exit 3 if any object failed verification or conflicts exist; see `./pulled/PULL_
 
 ## Uninstall
 
-`sudo ./uninstall.sh` removes programs, units and the udev rule and keeps config, logs and the archive.
+`sudo ./uninstall.sh` removes programs, units (including `dx8-vbus-init.service` and VBUS drop-ins) and the udev rule and keeps config, logs and the archive.
 `--purge` also removes config/state/tool logs. `--purge-archive` also deletes the archive (asks you to type YES).
 The charger's card is never touched either way.
 

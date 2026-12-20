@@ -54,22 +54,48 @@ say "Creating data directories"
 install -d -m 755 "$D$ARCHIVE" "$D/var/lib/dx8-offload" "$D/var/log/dx8-offload"
 
 say "systemd units"
-for u in dx8-offload@.service dx8-offload-scan.service dx8-offload-scan.timer dx8-upload.service dx8-upload.timer; do
+for u in dx8-offload@.service dx8-offload-scan.service dx8-offload-scan.timer dx8-upload.service dx8-upload.timer dx8-vbus-init.service; do
   install -m 644 "$SRC/systemd/$u" "$UNITS/$u"
 done
+
+# Existing config is kept on upgrade; read [vbus] from whichever file is live.
+LIVE_CONF="$CONF/dx8-offload.conf"
+vbus_enabled() {
+  python3 - "$LIVE_CONF" <<'PY'
+import configparser, os, sys
+path = sys.argv[1]
+cp = configparser.ConfigParser(interpolation=None)
+cp.optionxform = str
+if os.path.exists(path):
+    cp.read(path)
+val = "false"
+if cp.has_section("vbus") and cp.has_option("vbus", "enabled"):
+    val = cp.get("vbus", "enabled")
+print("1" if val.strip().lower() in ("1", "true", "yes", "on") else "0")
+PY
+}
 
 say "udev rule (generated from the config; also tells desktop automounters to ignore USB drives)"
 if [[ -n "$D" ]]; then
   install -d -m 755 "$D/etc/udev/rules.d"
-  PYTHONPATH="$LIB" "$SBIN/dx8-offload" -c "$CONF/dx8-offload.conf" regen-udev --no-reload --path "$D/etc/udev/rules.d/99-dx8-offload.rules"
+  PYTHONPATH="$LIB" "$SBIN/dx8-offload" -c "$LIVE_CONF" regen-udev --no-reload --path "$D/etc/udev/rules.d/99-dx8-offload.rules"
+  PYTHONPATH="$LIB" "$SBIN/dx8-offload" -c "$LIVE_CONF" apply-vbus --root "$D" --no-reload
 else
   "$SBIN/dx8-offload" regen-udev
+  "$SBIN/dx8-offload" apply-vbus
   udevadm control --reload
   systemctl daemon-reload
   # Keep the fallback scan timer enabled across upgrades.
+  # dx8-vbus-init.service is a fast no-op when [vbus] enabled = false.
   # Never enable or start dx8-upload.timer or dx8-upload.service. A disabled uploader
   # stays disabled; one the operator already enabled is left as they set it.
-  systemctl enable --now dx8-offload-scan.timer
+  systemctl enable --now dx8-offload-scan.timer dx8-vbus-init.service
+fi
+
+if [[ "$(vbus_enabled)" == 1 ]]; then
+  if ! command -v uhubctl >/dev/null 2>&1; then
+    warn "[vbus] enabled = true but uhubctl is not in PATH. Install it yourself (this installer does not apt install):  sudo apt install uhubctl"
+  fi
 fi
 
 say "Checking for things that could touch the charger's card"
