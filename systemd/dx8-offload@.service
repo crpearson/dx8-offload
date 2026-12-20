@@ -6,7 +6,7 @@ StartLimitBurst=30
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/dx8-offload handle /dev/%I
+ExecStart=/usr/local/sbin/dx8-offload handle --from-udev /dev/%I
 # 75 = drive vanished / could not be mounted: not an error, retried on the next plug event or timer run
 SuccessExitStatus=75
 TimeoutStartSec=20min

@@ -44,6 +44,17 @@ DEFAULTS = {
         "mount": "mount",
         "umount": "umount",
         "blockdev": "blockdev",
+        "uhubctl": "uhubctl",
+    },
+    "vbus": {
+        # Opt-in USB VBUS gating (Pi 4 cold-boot enumeration hang). Off by default.
+        "enabled": "false",
+        "hub": "1-1",
+        "ports": "",
+        "settle_seconds": "15",
+        "quiet_seconds": "3",
+        "off_dwell_seconds": "3",
+        "max_window_seconds": "240",
     },
 }
 

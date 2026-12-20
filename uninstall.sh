@@ -11,11 +11,15 @@ for a in "$@"; do case "$a" in --purge) PURGE=1;; --purge-archive) PURGE=1; PURG
 if [[ -z "$D" && $EUID -ne 0 ]]; then echo "Run as root: sudo ./uninstall.sh" >&2; exit 1; fi
 
 if [[ -z "$D" ]]; then
-  systemctl disable --now dx8-offload-scan.timer dx8-upload.timer 2>/dev/null || true
-  systemctl stop 'dx8-offload@*.service' dx8-offload-scan.service dx8-upload.service 2>/dev/null || true
+  systemctl disable --now dx8-offload-scan.timer dx8-upload.timer dx8-vbus-init.service 2>/dev/null || true
+  systemctl stop 'dx8-offload@*.service' dx8-offload-scan.service dx8-upload.service dx8-vbus-init.service 2>/dev/null || true
 fi
 rm -f "$D"/etc/systemd/system/dx8-offload@.service "$D"/etc/systemd/system/dx8-offload-scan.{service,timer} \
-      "$D"/etc/systemd/system/dx8-upload.{service,timer} "$D"/etc/udev/rules.d/99-dx8-offload.rules
+      "$D"/etc/systemd/system/dx8-upload.{service,timer} "$D"/etc/systemd/system/dx8-vbus-init.service \
+      "$D"/etc/systemd/system/dx8-offload-scan.timer.d/10-vbus.conf \
+      "$D"/etc/systemd/system/dx8-offload-scan.service.d/10-vbus.conf \
+      "$D"/etc/udev/rules.d/99-dx8-offload.rules
+rmdir "$D"/etc/systemd/system/dx8-offload-scan.timer.d "$D"/etc/systemd/system/dx8-offload-scan.service.d 2>/dev/null || true
 rm -f "$D"/usr/local/sbin/dx8-offload "$D"/usr/local/sbin/dx8-upload "$D"/usr/local/sbin/dx8-make-tarball
 rm -rf "$D"/usr/local/lib/dx8-offload "$D"/usr/local/share/doc/dx8-offload
 if [[ -z "$D" ]]; then systemctl daemon-reload; udevadm control --reload; fi

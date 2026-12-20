@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Test shim for uhubctl: records invocations and tracks VBUS power in SHIM_UHUBCTL_STATE (on|off).
+echo "uhubctl $*" >> "${SHIM_LOG:?}"
+STATE="${SHIM_UHUBCTL_STATE:?}"
+hub="1-1"
+ports=""
+action=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -l) hub="$2"; shift 2 ;;
+    -p) ports="$2"; shift 2 ;;
+    -a) action="$2"; shift 2 ;;
+    -N|-r|-f|-e|-d|-R|-n|-v|-h) shift ;;
+    *) shift ;;
+  esac
+done
+
+power="on"
+[[ -f "$STATE" ]] && power="$(tr -d '[:space:]' < "$STATE")"
+[[ "$power" == "off" ]] || power="on"
+
+print_status() {
+  local flag hex p
+  if [[ "$power" == "on" ]]; then flag=power; hex=0100; else flag=off; hex=0000; fi
+  echo "Current status for hub ${hub} [2109:3431 VIA Labs VL805, USB 2.10, 4 ports]"
+  for p in 1 2 3 4; do
+    echo "  Port ${p}: ${hex} ${flag}"
+  done
+}
+
+if [[ "${SHIM_UHUBCTL_PROBE_FAIL:-0}" == 1 && -z "$action" ]]; then
+  echo "No compatible hubs found for ${hub}" >&2
+  exit 1
+fi
+
+if [[ -n "$action" ]]; then
+  print_status
+  echo "Sent power ${action} request"
+  if [[ "$action" == "off" && "${SHIM_UHUBCTL_OFF_FAIL:-0}" == 1 ]]; then
+    echo "New status for hub ${hub} [2109:3431 VIA Labs VL805, USB 2.10, 4 ports]"
+    echo "  Port 1: 0100 power"
+    echo "  Port 2: 0100 power"
+    echo "  Port 3: 0100 power"
+    echo "  Port 4: 0100 power"
+    exit 1
+  fi
+  if [[ "$action" == "on" ]]; then power="on"; else power="off"; fi
+  printf '%s\n' "$power" > "$STATE"
+  echo "New status for hub ${hub} [2109:3431 VIA Labs VL805, USB 2.10, 4 ports]"
+  if [[ "$power" == "on" ]]; then
+    for p in 1 2 3 4; do echo "  Port ${p}: 0100 power"; done
+  else
+    for p in 1 2 3 4; do echo "  Port ${p}: 0000 off"; done
+  fi
+  exit 0
+fi
+
+print_status
+exit 0
