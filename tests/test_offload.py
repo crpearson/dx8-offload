@@ -289,7 +289,7 @@ class OffloadTests(helpers.Env):
         self.assertEqual(o.handle_device(dev)["counts"], {copier.NEW: 1})
 
     def test_header_and_name_parsing(self):
-        self.assertEqual(common.parse_header_sn(b"@Model:DX8; Fireware:V1.18; Hardware:V1.00; SN:2604012839\r"), "2604012839")
+        self.assertEqual(common.parse_header_sn(b"@Model:DX8; Fireware:V1.18; Hardware:V1.00; SN:2603000001\r"), "2603000001")
         self.assertIsNone(common.parse_header_sn(b"@Model:DX8; no serial"))
         self.assertEqual(common.parse_log_name("LiPo[Storage_112_CH2].txt"),
                          {"chem": "LiPo", "program": "Storage", "nnn": 112, "channel": 2})

@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(ROOT, "lib"))
 
 from dx8offload import common, s3  # noqa: E402
 
-SN1, SN2 = "2604012839", "2604012911"
+SN1, SN2 = "2603000001", "2604000002"
 
 
 def make_log(sn, nnn, ch=1, rows=40, complete=True, prog="Storage"):

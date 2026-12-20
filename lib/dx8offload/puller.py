@@ -1,13 +1,13 @@
 """Reference puller: fetch DX8 logs from the bucket, verify them, rebuild the original files.
 
-Runs wherever Lary's validation step runs (NOT on the Pi, NOT in the site build). It needs only
+Runs wherever the validation step runs (NOT on the Pi, NOT in the site build). It needs only
 READ credentials. Output is a plain folder per charger serial with the original file names:
 
     <out>/<SN>/LiPo[Storage_112_CH1].txt
     <out>/<SN>/MANIFEST.sha256
     <out>/PULL_REPORT.json
 
-That folder is what goes into Lary's mapping and validation; nothing here publishes anything.
+That folder is what goes into mapping and validation; nothing here publishes anything.
 A file is written only if its manifest exists AND the downloaded bytes match the manifest's
 size and sha256 AND it ends on a newline.
 """

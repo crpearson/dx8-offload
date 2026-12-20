@@ -2,7 +2,7 @@
 
     dx8-make-tarball [--all] [--out DIR]
 
-Layout inside the tar.gz (what Lary's tar.gz upload flow expects, one folder per serial):
+Layout inside the tar.gz (one folder per serial, original file names kept):
     <SN>/LiPo[Storage_112_CH1].txt ...
 State of "already tarred" is kept in <state_dir>/tarred.json (sha256 per file), so a re-run only
 packs new or grown logs. Nothing is uploaded.

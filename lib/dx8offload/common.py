@@ -139,7 +139,7 @@ _NAME_RE = re.compile(r"^(?P<chem>[^\[\]]+)\[(?P<prog>.+)_(?P<nnn>\d+)_CH(?P<ch>
 
 
 def parse_header_sn(first_line):
-    """SN from a header like b'@Model:DX8; Fireware:V1.18; Hardware:V1.00; SN:2604012839'."""
+    """SN from a header like b'@Model:DX8; Fireware:V1.18; Hardware:V1.00; SN:2603000001'."""
     m = _SN_RE.search(first_line)
     return m.group(1).decode("ascii") if m else None
 

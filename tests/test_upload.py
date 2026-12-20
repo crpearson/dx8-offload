@@ -275,8 +275,8 @@ def ref_sign(method, uri, query, headers, payload_hash, secret, region, service,
 
 AWS_SECRET = "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY"
 PUBLISHED_SIG = "5fa00fa31553b73ebf1942676e86291e8372ff2a2260956d9b8aae1d763fbf31"
-LOG_KEY = "dx8/2604012839/ab/LiPo[Storage_112_CH1].txt"
-LOG_URI = "/dx8/2604012839/ab/LiPo%5BStorage_112_CH1%5D.txt"
+LOG_KEY = "dx8/2603000001/ab/LiPo[Storage_112_CH1].txt"
+LOG_URI = "/dx8/2603000001/ab/LiPo%5BStorage_112_CH1%5D.txt"
 
 
 class S3CompatibilityTests(unittest.TestCase):
