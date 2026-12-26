@@ -1,6 +1,6 @@
 # dx8-offload: copy iCharger DX8 charge logs off the charger over USB
 
-Status: **v0.3.0, built and tested on a simulated card only. Not yet run against a real DX8 or a Pi.**
+Status: **v0.3.1, built and tested on a simulated card only. Not yet run against a real DX8 or a Pi.**
 Treat the first real-hardware run as a bench test: confirm USB IDs, serials, and that the charger stays idle while the
 drive is mounted read-only.
 
@@ -52,7 +52,7 @@ while `[vbus] enabled = false`), and warns about automounters/fstab entries that
 re-run, and re-running is the upgrade: an existing `/etc/dx8-offload/dx8-offload.conf` is kept and the new defaults
 are written beside it as `dx8-offload.conf.new`.
 **It does not enable or start `dx8-upload.timer` or `dx8-upload.service`.** Uploading stays off.
-The last line it prints is the installed version (`dx8-offload 0.3.0`). Check again with `sudo dx8-offload --version`.
+The last line it prints is the installed version (`dx8-offload 0.3.1`). Check again with `sudo dx8-offload --version`.
 
 ### Public GitHub Releases (no token)
 
@@ -66,12 +66,12 @@ sudo dx8-offload --version
 Pin a release (the same command is an upgrade):
 
 ```bash
-curl -fsSL -o install-release.sh https://github.com/crpearson/dx8-offload/releases/download/v0.3.0/install-release.sh
-DX8_VERSION=v0.3.0 bash install-release.sh
+curl -fsSL -o install-release.sh https://github.com/crpearson/dx8-offload/releases/download/v0.3.1/install-release.sh
+DX8_VERSION=v0.3.1 bash install-release.sh
 sudo dx8-offload --version
 ```
 
-`DX8_VERSION` accepts `latest` (the default), `v0.3.0`, or `0.3.0`. `DX8_REPO` defaults to `crpearson/dx8-offload`.
+`DX8_VERSION` accepts `latest` (the default), `v0.3.1`, or `0.3.1`. `DX8_REPO` defaults to `crpearson/dx8-offload`.
 The installer downloads `dx8-offload-<version>.tar.gz` and `dx8-offload-<version>.tar.gz.sha256` from the GitHub
 Release and runs `sha256sum -c` before it unpacks anything.
 
@@ -102,8 +102,8 @@ curl -fsSL \
   -H "Authorization: Bearer $GH_TOKEN" \
   -H "Accept: application/vnd.github.raw" \
   -o install-release.sh \
-  "https://api.github.com/repos/crpearson/dx8-offload/contents/install-release.sh?ref=v0.3.0"
-DX8_VERSION=v0.3.0 bash install-release.sh
+  "https://api.github.com/repos/crpearson/dx8-offload/contents/install-release.sh?ref=v0.3.1"
+DX8_VERSION=v0.3.1 bash install-release.sh
 sudo dx8-offload --version
 unset GH_TOKEN
 ```
@@ -155,10 +155,10 @@ plugged in enumerates after `vbus-init` powers the hub off and the first scan wi
 
 ```bash
 # from your computer
-scp dx8-offload-0.3.0.tar.gz dx8-offload-0.3.0.tar.gz.sha256 pi@<pi-address>:
+scp dx8-offload-0.3.1.tar.gz dx8-offload-0.3.1.tar.gz.sha256 pi@<pi-address>:
 # on the Pi
-sha256sum -c dx8-offload-0.3.0.tar.gz.sha256
-tar xzf dx8-offload-0.3.0.tar.gz && cd dx8-offload-0.3.0 && sudo ./install.sh
+sha256sum -c dx8-offload-0.3.1.tar.gz.sha256
+tar xzf dx8-offload-0.3.1.tar.gz && cd dx8-offload-0.3.1 && sudo ./install.sh
 sudo dx8-offload --version
 ```
 

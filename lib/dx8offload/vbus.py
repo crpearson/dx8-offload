@@ -477,8 +477,12 @@ def scan_window(cfg, log, mountinfo=None):
             raise PowerOffFailed("VBUS OFF failed")
 
 
-TIMER_DROPIN = """[Timer]
+TIMER_DROPIN = """# OnUnitActiveSec= clears every prior monotonic timer, including OnBootSec=2min
+# from the base unit. Re-declare OnActiveSec=2min so the scan still fires 2
+# minutes after boot activation and 2 minutes after a manual timer restart.
+[Timer]
 OnUnitActiveSec=
+OnActiveSec=2min
 OnUnitActiveSec=10min
 """
 

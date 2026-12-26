@@ -11,15 +11,15 @@ from dx8offload import __version__  # noqa: E402
 
 
 class VersionTests(unittest.TestCase):
-    def test_package_version_is_0_3_0(self):
-        self.assertEqual(__version__, "0.3.0")
+    def test_package_version_is_0_3_1(self):
+        self.assertEqual(__version__, "0.3.1")
 
     def test_cli_version_flag(self):
         r = subprocess.run(
             [sys.executable, os.path.join(ROOT, "bin", "dx8-offload"), "--version"],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stdout, "dx8-offload 0.3.0\n")
+        self.assertEqual(r.stdout, "dx8-offload 0.3.1\n")
         self.assertEqual(r.stderr, "")
 
     def test_help_lists_version_and_subcommand_is_still_required(self):

@@ -259,12 +259,42 @@ class VbusTests(helpers.Env):
         self.assertTrue(os.path.isfile(timer), out)
         self.assertIn("OnUnitActiveSec=10min", helpers.rd(timer, "r"))
         self.assertIn("OnUnitActiveSec=\n", helpers.rd(timer, "r"))
+        self.assertIn("OnActiveSec=2min", helpers.rd(timer, "r"))
         self.assertIn("TimeoutStartSec=5min", helpers.rd(service, "r"))
         self.write_conf()
         rc, out = self.cli("apply-vbus", "--root", root, "--no-reload")
         self.assertEqual(rc, 0, out)
         self.assertFalse(os.path.exists(timer))
         self.assertFalse(os.path.exists(service))
+
+    def test_apply_dropins_keeps_initial_trigger_after_onunitactivesec_reset(self):
+        """Empty OnUnitActiveSec= clears OnBootSec= from the base timer (Issue #9)."""
+        root = os.path.join(self.tmp, "root")
+        os.makedirs(root)
+        self.enable_vbus()
+        cfg = common.load_config(self.conf)
+        self.assertTrue(vbus.apply_dropins(cfg, root=root))
+        timer = os.path.join(root, "etc/systemd/system/dx8-offload-scan.timer.d/10-vbus.conf")
+        text = helpers.rd(timer, "r")
+        lines = [ln.strip() for ln in text.splitlines()
+                 if ln.strip() and not ln.strip().startswith("#")]
+        reset_at = None
+        for i, ln in enumerate(lines):
+            if ln == "OnUnitActiveSec=":
+                reset_at = i
+                break
+        self.assertIsNotNone(reset_at, "drop-in must reset OnUnitActiveSec= before setting 10min")
+        after = lines[reset_at + 1:]
+        initial = [
+            ln for ln in after
+            if (ln.startswith("OnActiveSec=") or ln.startswith("OnBootSec="))
+            and ln.split("=", 1)[1].strip()
+        ]
+        self.assertTrue(
+            initial,
+            "after OnUnitActiveSec= the drop-in must re-declare a non-empty "
+            "OnActiveSec= or OnBootSec= trigger; got %r" % after)
+        self.assertIn("OnUnitActiveSec=10min", after)
 
     def test_unit_files_and_from_udev_flag(self):
         scan = helpers.rd(os.path.join(ROOT, "systemd", "dx8-offload-scan.service"), "r")

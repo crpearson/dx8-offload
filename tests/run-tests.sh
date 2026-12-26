@@ -54,6 +54,7 @@ open(p, "w").write(t)
 PY
   DESTDIR="$S2" ./install.sh >/dev/null 2>&1 || { echo "BAD gated reinstall"; fail=1; }
   [[ -f "$S2/etc/systemd/system/dx8-offload-scan.timer.d/10-vbus.conf" ]] && grep -q 'OnUnitActiveSec=10min' "$S2/etc/systemd/system/dx8-offload-scan.timer.d/10-vbus.conf" \
+    && grep -q 'OnActiveSec=2min' "$S2/etc/systemd/system/dx8-offload-scan.timer.d/10-vbus.conf" \
     && echo "ok  gated install writes 10min timer drop-in" || { echo "BAD timer drop-in"; fail=1; }
   [[ -f "$S2/etc/systemd/system/dx8-offload-scan.service.d/10-vbus.conf" ]] && grep -q 'TimeoutStartSec=5min' "$S2/etc/systemd/system/dx8-offload-scan.service.d/10-vbus.conf" \
     && echo "ok  gated install writes 5min TimeoutStartSec drop-in" || { echo "BAD service drop-in"; fail=1; }
